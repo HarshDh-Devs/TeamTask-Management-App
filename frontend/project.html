@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project — TeamTask</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav>
+  <a href="dashboard.html" class="nav-brand">← Team<span>Task</span></a>
+  <div class="nav-right">
+    <span class="nav-user" id="userName"></span>
+    <a class="btn-new-project" href="new-project.html">
+      <svg width="12" height="12" viewBox="0 0 14 14" fill="none"><path d="M7 1v12M1 7h12" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>
+      New Project
+    </a>
+    <a class="nav-logout" onclick="logout()">Logout</a>
+  </div>
+</nav>
+
+<div class="container">
+
+  <!-- PROJECT HEADER -->
+  <div class="project-header-box" id="projectHeader">
+    <p style="color:rgba(255,255,255,0.5);">Loading project...</p>
+  </div>
+
+  <!-- MEMBERS -->
+  <div class="card">
+    <p class="card-title">👥 Members</p>
+    <div id="membersList"></div>
+
+    <!-- Add member — admin only -->
+    <div id="addMemberSection" style="display:none; margin-top:20px;">
+      <label>Add Member by Email</label>
+      <div class="inline-row" style="margin-top:6px;">
+        <input type="email" id="memberEmail" placeholder="teammate@email.com" style="margin:0;">
+        <button class="btn-primary" onclick="addMember()">Add</button>
+      </div>
+      <div id="memberMsg"></div>
+    </div>
+  </div>
+
+  <!-- CREATE TASK — admin only -->
+  <div class="card" id="createTaskSection" style="display:none;">
+    <p class="card-title">➕ Create Task</p>
+    <div class="form-group">
+      <label>Title</label>
+      <input type="text" id="taskTitle" placeholder="What needs to be done?">
+    </div>
+    <div class="form-group">
+      <label>Description <span style="color:var(--muted); font-weight:400;"></span></label>
+      <textarea id="taskDesc" placeholder="Add more details..."></textarea>
+    </div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+      <div class="form-group">
+        <label>Due Date</label>
+        <input type="date" id="taskDue">
+      </div>
+      <div class="form-group">
+        <label>Priority</label>
+        <select id="taskPriority">
+          <option value="low">🟢 Low</option>
+          <option value="medium" selected>🟡 Medium</option>
+          <option value="high">🔴 High</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Assign To</label>
+      <select id="taskAssignee">
+        <option value="">— Unassigned —</option>
+      </select>
+    </div>
+    <button class="btn-primary" onclick="createTask()">Create Task</button>
+    <div id="taskMsg"></div>
+  </div>
+
+  <!-- TASKS LIST -->
+  <div class="section-header">
+    <h3>Tasks</h3>
+  </div>
+
+  <!-- Filter buttons -->
+  <div class="task-filters">
+    <button class="filter-btn active" onclick="filterTasks('all', this)">All</button>
+    <button class="filter-btn" onclick="filterTasks('todo', this)">To Do</button>
+    <button class="filter-btn" onclick="filterTasks('inprogress', this)">In Progress</button>
+    <button class="filter-btn" onclick="filterTasks('done', this)">Done</button>
+  </div>
+
+  <div id="tasksList"></div>
+
+</div>
+
+<script>
+  const API = '/api';
+  //const API = 'http://localhost:3000/api';
+  const token     = localStorage.getItem('token');
+  const user      = JSON.parse(localStorage.getItem('user') || '{}');
+  const projectId = new URLSearchParams(window.location.search).get('id');
+
+  if (!token) window.location.href = 'index.html';
+  if (!projectId) window.location.href = 'dashboard.html';
+
+  document.getElementById('userName').textContent = user.name;
+
+  let myRole        = 'member';
+  let allTasks      = [];
+  let currentFilter = 'all';
+
+  async function apiFetch(url, method = 'GET', body = null) {
+    const options = {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      }
+    };
+    if (body) options.body = JSON.stringify(body);
+    const res  = await fetch(API + url, options);
+    const data = await res.json();
+    return { ok: res.ok, data };
+  }
+
+  function showMsg(id, text, type) {
+    document.getElementById(id).innerHTML = `<div class="msg ${type}">${text}</div>`;
+    setTimeout(() => { document.getElementById(id).innerHTML = ''; }, 3000);
+  }
+
+  function logout() { localStorage.clear(); window.location.href = 'index.html'; }
+
+  async function loadProject() {
+    const { ok, data } = await apiFetch(`/projects/${projectId}`);
+    if (!ok) { alert(data.error); window.location.href = 'dashboard.html'; return; }
+
+    myRole = data.myRole;
+
+    document.getElementById('projectHeader').innerHTML = `
+      <h2>${data.name}</h2>
+      ${data.description ? `<p>${data.description}</p>` : ''}
+      <div class="project-header-meta">
+        <span class="role-pill ${myRole}">${myRole === 'admin' ? '⭐ Admin' : '👤 Member'}</span>
+        <span style="color:rgba(255,255,255,0.6); font-size:13px;">${data.members.length} member${data.members.length !== 1 ? 's' : ''}</span>
+      </div>
+    `;
+
+    if (myRole === 'admin') {
+      document.getElementById('addMemberSection').style.display = 'block';
+      document.getElementById('createTaskSection').style.display = 'block';
+    }
+
+    document.getElementById('membersList').innerHTML = data.members.map(m => `
+      <div class="member-row">
+        <div class="member-info">
+          <div class="member-name">${m.name}</div>
+          <div class="member-email">${m.email}</div>
+        </div>
+        <div class="member-right">
+          <span class="badge ${m.role === 'admin' ? 'badge-admin' : 'badge-member'}">${m.role}</span>
+          ${myRole === 'admin' && m.id !== user.id
+            ? `<button class="btn-danger btn-sm" onclick="removeMember(${m.id}, '${m.name}')">Remove</button>`
+            : ''}
+        </div>
+      </div>
+    `).join('');
+
+    const assigneeSelect = document.getElementById('taskAssignee');
+    assigneeSelect.innerHTML = '<option value="">— Unassigned —</option>' +
+      data.members.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+
+    await loadTasks();
+  }
+
+  async function addMember() {
+    const email = document.getElementById('memberEmail').value.trim();
+    if (!email) return showMsg('memberMsg', 'Enter an email address', 'error');
+
+    const { ok, data } = await apiFetch(`/projects/${projectId}/members`, 'POST', { email });
+    if (ok) {
+      showMsg('memberMsg', '✅ Member added!', 'success');
+      document.getElementById('memberEmail').value = '';
+      loadProject();
+    } else {
+      showMsg('memberMsg', data.error, 'error');
+    }
+  }
+
+  async function removeMember(userId, name) {
+    if (!confirm(`Remove ${name} from this project?`)) return;
+    const { ok, data } = await apiFetch(`/projects/${projectId}/members/${userId}`, 'DELETE');
+    if (ok) loadProject();
+    else alert(data.error);
+  }
+
+  async function loadTasks() {
+    const { ok, data } = await apiFetch(`/projects/${projectId}/tasks`);
+    if (!ok) return;
+    allTasks = data;
+    renderTasks(currentFilter);
+  }
+
+  function filterTasks(filter, btn) {
+    currentFilter = filter;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    renderTasks(filter);
+  }
+
+  function renderTasks(filter) {
+    const today = new Date().toISOString().split('T')[0];
+    const list  = document.getElementById('tasksList');
+
+    let tasks = allTasks;
+    if (filter === 'todo')       tasks = allTasks.filter(t => t.status === 'todo');
+    if (filter === 'inprogress') tasks = allTasks.filter(t => t.status === 'inprogress');
+    if (filter === 'done')       tasks = allTasks.filter(t => t.status === 'done');
+
+    if (!tasks.length) {
+      list.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-icon">✅</div>
+          <p>${filter === 'all' ? 'No tasks yet.' : 'No tasks in this category.'}</p>
+        </div>`;
+      return;
+    }
+
+    list.innerHTML = tasks.map(task => {
+      const isDone    = task.status === 'done';
+      const isMyTask  = task.assigned_to === user.id;
+      const canAct    = myRole === 'admin' || isMyTask;
+      const isOverdue = task.due_date && task.due_date < today && !isDone;
+
+      const statusBadge = {
+        todo:       '<span class="badge badge-todo">To Do</span>',
+        inprogress: '<span class="badge badge-inprog">In Progress</span>',
+        done:       '<span class="badge badge-done">✓ Done</span>'
+      }[task.status] || '';
+
+      const priorityBadge = {
+        high:   '<span class="badge badge-high">🔴 High</span>',
+        medium: '<span class="badge badge-medium">🟡 Medium</span>',
+        low:    '<span class="badge badge-low">🟢 Low</span>'
+      }[task.priority] || '';
+
+      return `
+        <div class="task-item ${isDone ? 'is-done' : ''} ${isOverdue ? 'is-overdue' : ''}">
+          <div class="task-body">
+            <div class="task-title">${task.title}</div>
+            ${task.description ? `<div class="task-desc">${task.description}</div>` : ''}
+            <div class="task-meta">
+              ${statusBadge}
+              ${priorityBadge}
+              ${task.assigned_name
+                ? `<span class="task-meta-pill">👤 ${task.assigned_name}</span>`
+                : '<span class="task-meta-pill muted">Unassigned</span>'}
+              ${task.due_date ? `<span class="task-meta-pill">📅 ${task.due_date}</span>` : ''}
+              ${isOverdue ? `<span class="task-meta-pill overdue-tag">⚠ Overdue</span>` : ''}
+            </div>
+          </div>
+
+          <div class="task-actions-row">
+            ${canAct && !isDone ? `
+              <button class="btn-done" onclick="markDone(${task.id})">✔ Mark Done</button>
+            ` : ''}
+            ${isDone ? `
+              <span class="done-label">✓ Completed</span>
+            ` : ''}
+            ${myRole === 'member' && isMyTask && !isDone ? `
+              <button class="btn-ghost btn-sm" onclick="updateStatus(${task.id}, 'inprogress')">Set In Progress</button>
+            ` : ''}
+            ${myRole === 'admin' ? `
+              <select class="status-select" onchange="updateStatus(${task.id}, this.value)">
+                <option value="todo"       ${task.status === 'todo'       ? 'selected' : ''}>To Do</option>
+                <option value="inprogress" ${task.status === 'inprogress' ? 'selected' : ''}>In Progress</option>
+                <option value="done"       ${task.status === 'done'       ? 'selected' : ''}>Done</option>
+              </select>
+              <button class="btn-danger btn-sm" onclick="deleteTask(${task.id})">Delete</button>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function markDone(taskId) {
+    const { ok, data } = await apiFetch(`/tasks/${taskId}`, 'PATCH', { status: 'done' });
+    if (ok) {
+      const task = allTasks.find(t => t.id === taskId);
+      if (task) task.status = 'done';
+      renderTasks(currentFilter);
+    } else {
+      alert(data.error);
+    }
+  }
+
+  async function updateStatus(taskId, status) {
+    const { ok, data } = await apiFetch(`/tasks/${taskId}`, 'PATCH', { status });
+    if (ok) {
+      const task = allTasks.find(t => t.id === taskId);
+      if (task) task.status = status;
+      renderTasks(currentFilter);
+    } else {
+      alert(data.error);
+    }
+  }
+
+  async function deleteTask(taskId) {
+    if (!confirm('Delete this task permanently?')) return;
+    const { ok, data } = await apiFetch(`/tasks/${taskId}`, 'DELETE');
+    if (ok) {
+      allTasks = allTasks.filter(t => t.id !== taskId);
+      renderTasks(currentFilter);
+    } else {
+      alert(data.error);
+    }
+  }
+
+  async function createTask() {
+    const title       = document.getElementById('taskTitle').value.trim();
+    const description = document.getElementById('taskDesc').value.trim();
+    const due_date    = document.getElementById('taskDue').value;
+    const priority    = document.getElementById('taskPriority').value;
+    const assigned_to = document.getElementById('taskAssignee').value || null;
+
+    if (!title) return showMsg('taskMsg', 'Title is required', 'error');
+
+    const { ok, data } = await apiFetch(`/projects/${projectId}/tasks`, 'POST', {
+      title, description, due_date, priority, assigned_to
+    });
+
+    if (ok) {
+      showMsg('taskMsg', '✅ Task created!', 'success');
+      document.getElementById('taskTitle').value    = '';
+      document.getElementById('taskDesc').value     = '';
+      document.getElementById('taskDue').value      = '';
+      document.getElementById('taskAssignee').value = '';
+      loadTasks();
+    } else {
+      showMsg('taskMsg', data.error, 'error');
+    }
+  }
+
+  loadProject();
+</script>
+
+</body>
+</html>

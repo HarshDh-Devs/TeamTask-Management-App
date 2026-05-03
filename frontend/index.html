@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TeamTask — Login</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="auth-wrapper">
+  <div class="auth-box">
+
+    <div class="auth-logo">
+      <h1>Team<span>Task</span></h1>
+      <p>A simple team task management and collaboration app.</p>
+    </div>
+
+    <!-- LOGIN FORM -->
+    <div id="loginForm">
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" id="loginEmail" placeholder="you@email.com">
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="loginPassword" placeholder="Your password" onkeydown="if(event.key==='Enter') login()">
+      </div>
+      <button class="btn-primary btn-full" onclick="login()">Login →</button>
+      <div id="loginMsg"></div>
+      <div class="auth-toggle">
+        Don't have an account? <a onclick="showSignup()">Sign up</a>
+      </div>
+    </div>
+
+    <!-- SIGNUP FORM -->
+    <div id="signupForm" style="display:none;">
+      <div class="form-group">
+        <label>Full Name</label>
+        <input type="text" id="signupName" placeholder="Your name">
+      </div>
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" id="signupEmail" placeholder="you@email.com">
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="signupPassword" placeholder="Choose a password" onkeydown="if(event.key==='Enter') signup()">
+      </div>
+      <button class="btn-primary btn-full" onclick="signup()">Create Account →</button>
+      <div id="signupMsg"></div>
+      <div class="auth-toggle">
+        Already have an account? <a onclick="showLogin()">Login</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  // Change this to your Railway URL after deployment
+  const API = '/api';
+  //const API = 'http://localhost:3000/api';
+
+  // If already logged in, go straight to dashboard
+  if (localStorage.getItem('token')) {
+    window.location.href = 'dashboard.html';
+  }
+
+  function showSignup() {
+    document.getElementById('loginForm').style.display = 'none';
+    document.getElementById('signupForm').style.display = 'block';
+  }
+
+  function showLogin() {
+    document.getElementById('signupForm').style.display = 'none';
+    document.getElementById('loginForm').style.display = 'block';
+  }
+
+  function showMsg(id, text, type) {
+    const el = document.getElementById(id);
+    el.innerHTML = `<div class="msg ${type}">${text}</div>`;
+  }
+
+  async function login() {
+    const email    = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPassword').value;
+
+    if (!email || !password) return showMsg('loginMsg', 'Please fill in all fields', 'error');
+
+    const res  = await fetch(`${API}/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await res.json();
+
+    if (res.ok) {
+      localStorage.setItem('token', data.token);
+      localStorage.setItem('user', JSON.stringify(data.user));
+      window.location.href = 'dashboard.html';
+    } else {
+      showMsg('loginMsg', data.error, 'error');
+    }
+  }
+
+  async function signup() {
+    const name     = document.getElementById('signupName').value.trim();
+    const email    = document.getElementById('signupEmail').value.trim();
+    const password = document.getElementById('signupPassword').value;
+
+    if (!name || !email || !password) return showMsg('signupMsg', 'Please fill in all fields', 'error');
+
+    const res  = await fetch(`${API}/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, email, password })
+    });
+    const data = await res.json();
+
+    if (res.ok) {
+      showMsg('signupMsg', '✅ Account created! Redirecting to login...', 'success');
+      setTimeout(showLogin, 1500);
+    } else {
+      showMsg('signupMsg', data.error, 'error');
+    }
+  }
+</script>
+
+</body>
+</html>

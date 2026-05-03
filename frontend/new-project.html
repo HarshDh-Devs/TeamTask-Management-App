@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>New Project — TeamTask</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav>
+  <a href="dashboard.html" class="nav-brand">← Team<span>Task</span></a>
+  <div class="nav-right">
+    <span class="nav-user" id="userName"></span>
+    <a class="nav-logout" onclick="logout()">Logout</a>
+  </div>
+</nav>
+
+<div class="container" style="max-width: 560px;">
+
+  <p class="page-title">New Project</p>
+  <p class="page-sub">Set up a new project and invite your team</p>
+
+  <div class="card">
+    <div class="form-group">
+      <label>Project Name</label>
+      <input type="text" id="projectName" placeholder="e.g. Website Redesign" autofocus>
+    </div>
+    <div class="form-group">
+      <label>Description <span style="color:var(--muted); font-weight:400;"></span></label>
+      <textarea id="projectDesc" placeholder="What is this project about?"></textarea>
+    </div>
+    <div style="display:flex; gap:12px; align-items:center; margin-top:8px;">
+      <button class="btn-primary" onclick="createProject()">Create Project →</button>
+      <a href="dashboard.html" style="font-size:14px; color:var(--muted); text-decoration:none;">Cancel</a>
+    </div>
+    <div id="createMsg"></div>
+  </div>
+
+</div>
+
+<script>
+  const API = '/api';
+  //const API = 'http://localhost:3000/api';
+  const token = localStorage.getItem('token');
+  const user  = JSON.parse(localStorage.getItem('user') || '{}');
+
+  if (!token) window.location.href = 'index.html';
+
+  document.getElementById('userName').textContent = 'Hi, ' + user.name;
+
+  function logout() {
+    localStorage.clear();
+    window.location.href = 'index.html';
+  }
+
+  function showMsg(id, text, type) {
+    document.getElementById(id).innerHTML = `<div class="msg ${type}">${text}</div>`;
+  }
+
+  async function createProject() {
+    const name        = document.getElementById('projectName').value.trim();
+    const description = document.getElementById('projectDesc').value.trim();
+
+    if (!name) return showMsg('createMsg', 'Project name is required', 'error');
+
+    const res = await fetch(`${API}/projects`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({ name, description })
+    });
+    const data = await res.json();
+
+    if (res.ok) {
+      // Go straight to the new project page
+      window.location.href = `project.html?id=${data.projectId}`;
+    } else {
+      showMsg('createMsg', data.error, 'error');
+    }
+  }
+
+  // Allow Enter key on name field to submit
+  document.getElementById('projectName').addEventListener('keydown', e => {
+    if (e.key === 'Enter') createProject();
+  });
+</script>
+
+</body>
+</html>
